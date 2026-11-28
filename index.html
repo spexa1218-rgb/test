@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Heart Particles</title>
+  <style>
+    * { padding: 0; margin: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #c {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      transform: translateZ(0);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <script>
+    (() => {
+      const body = document.body;
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+
+      const requestAnimFrame =
+        window.requestAnimationFrame ||
+        window.webkitRequestAnimationFrame ||
+        (callback => window.setTimeout(callback, 1000 / 60));
+
+      let w, h, f, particles = [], heartPixelData;
+      let pointerX, pointerY;
+
+      function resize() {
+        w = window.innerWidth;
+        h = window.innerHeight;
+
+        // Canvas coordinates stay in CSS pixels, but render sharply on phone screens.
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        canvas.style.width = w + "px";
+        canvas.style.height = h + "px";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        f = Math.floor((w * h) / 29000);
+
+        // Create the exact same ♥ mask as in the submitted original code.
+        const maskCanvas = document.createElement("canvas");
+        maskCanvas.width = w;
+        maskCanvas.height = h;
+        const maskCtx = maskCanvas.getContext("2d", { willReadFrequently: true });
+
+        maskCtx.fillStyle = "rgba(0, 0, 0, 255)";
+        maskCtx.font = (w * 0.6 - h * 0.2) + "px sans-serif";
+        maskCtx.textAlign = "center";
+        maskCtx.textBaseline = "middle";
+        maskCtx.fillText("♥", w / 2, h / 2);
+        heartPixelData = maskCtx.getImageData(0, 0, w, h).data;
+
+        // Original particle count and initial position.
+        particles = [];
+        for (let l = 900; l--;) {
+          const p = {};
+          p.x = w / 2;
+          p.y = h / 2;
+          p.c = Math.random() > 0.4 ? 0 : 1;
+          p.b = p.a = Math.random() * 1E5;
+          p.p = 0;
+          p.op = 0.1;
+          particles[l] = p;
+        }
+
+        ctx.fillStyle = "rgba(0, 0, 0, 1)";
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      function setPointer(event) {
+        const rect = canvas.getBoundingClientRect();
+        pointerX = event.clientX - rect.left;
+        pointerY = event.clientY - rect.top;
+      }
+
+      // Desktop: same mouse-follow position as the original.
+      body.addEventListener("pointermove", event => {
+        setPointer(event);
+      }, { passive: true });
+
+      // Phone and desktop: tap/click sends the original 600 particles to touch point.
+      body.addEventListener("pointerdown", event => {
+        setPointer(event);
+        for (let l = 600; l--;) {
+          const p = particles[l];
+          if (p) {
+            p.x = pointerX;
+            p.y = pointerY;
+          }
+        }
+      }, { passive: true });
+
+      function render() {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.01)";
+        ctx.fillRect(0, 0, w, h);
+
+        let e = particles.length;
+        while (e--) {
+          const p = particles[e];
+
+          p.a += Math.random() > 0.5 ? -1 : 1;
+          p.b -= (p.b - p.a) * 0.05;
+
+          const m = p.b * 8;
+          p.x += Math.cos(m / 180 * Math.PI);
+          p.y += Math.sin(m / 180 * Math.PI);
+
+          const xd = p.x - w / 2;
+          const yd = p.y - h / 2;
+          const distance = Math.sqrt(xd * xd + yd * yd);
+
+          let changeVal = 0;
+          const px = Math.floor(p.x), py = Math.floor(p.y);
+          if (px >= 0 && py >= 0 && px < w && py < h) {
+            changeVal = heartPixelData[((px + py * w) * 4) + 3];
+          }
+
+          if (p.p !== changeVal) p.op = 0.01;
+          p.op += p.op < 0.5 ? 0.02 : 0;
+
+          if (changeVal) {
+            ctx.fillStyle = "rgba(255,0,0," + p.op + ")";
+          } else {
+            ctx.fillStyle = "rgba(255,255,255," + p.op + ")";
+          }
+
+          p.p = changeVal;
+
+          if (p.x > w + f) p.x = -f;
+          if (p.x < -f) p.x = w + f;
+          if (p.y > h + f) p.y = -f;
+          if (p.y < -f) p.y = h + f;
+
+          ctx.font = (distance < f * (f / 4)
+            ? (distance / (f / 4)) >> 0 || 1
+            : f) + "px Arial, sans-serif";
+          ctx.fillText("♥", Math.floor(p.x), Math.floor(p.y));
+        }
+      }
+
+      function animationLoop() {
+        requestAnimFrame(animationLoop);
+        render();
+      }
+
+      window.addEventListener("resize", resize);
+      resize();
+      animationLoop();
+    })();
+  </script>
+</body>
+</html>
